@@ -22,6 +22,17 @@ test("Customer payout excludes level 6+; DSA and Franchisee continue at 0.25%", 
   assert.equal(r.franchiseeResults[0].payout, 4250);
 });
 
+test("A level-6 customer earns on their own level 1-5 downline, but is excluded from the earlier upline's 5 levels", () => {
+  const r = calculatePayouts({ members: buildChain(7), loans: loansFor(7) });
+  const c1 = r.customerResults.find(x => x.memberId === "c1");
+  const c6 = r.customerResults.find(x => x.memberId === "c6");
+  // c7 is level 6 below c1 (not eligible for c1), but level 1 below c6 (eligible for c6).
+  assert.equal(c1.lines.some(x => x.customerId === "c7"), false);
+  assert.equal(c6.eligibleLoanVolume, 100000);
+  assert.equal(c6.payout, 500);
+  assert.equal(c6.lines[0].customerId, "c7");
+});
+
 test("Each customer restarts its own 5-level referral depth", () => {
   const r = calculatePayouts({ members: buildChain(7), loans: loansFor(7) });
   const c3 = r.customerResults.find(x => x.memberId === "c3");
