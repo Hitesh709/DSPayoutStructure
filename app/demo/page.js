@@ -1,164 +1,26 @@
 'use client';
-
-import { useEffect, useMemo, useState } from 'react';
-
-const STORAGE_KEY = 'ds-payout-clean-v1';
-const ROOT_MEMBERS = [
-  { id: 'company-root', name: 'Company', role: 'company', parentId: null },
-  { id: 'franchisee-root', name: 'Main Franchisee', role: 'franchisee', parentId: 'company-root', referralCode: 'FR-001' },
-  { id: 'dsa-root', name: 'Main DSA', role: 'dsa', parentId: 'franchisee-root', referralCode: 'DSA-001' },
-];
-const emptyState = { members: ROOT_MEMBERS, loans: [] };
-const money = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value || 0);
-
-export default function CompanyDashboard() {
-  const [members, setMembers] = useState(ROOT_MEMBERS);
-  const [loans, setLoans] = useState([]);
-  const [name, setName] = useState('');
-  const [code, setCode] = useState('');
-  const [amount, setAmount] = useState('');
-  const [editingId, setEditingId] = useState(null);
-  const [search, setSearch] = useState('');
-  const [notice, setNotice] = useState('');
-  const [ready, setReady] = useState(false);
-  const [activeTab, setActiveTab] = useState('company');
-  const [calculatorAmount, setCalculatorAmount] = useState('600000');
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        setMembers(Array.isArray(parsed.members) ? parsed.members : ROOT_MEMBERS);
-        setLoans(Array.isArray(parsed.loans) ? parsed.loans : []);
-      }
-    } catch { setMembers(ROOT_MEMBERS); setLoans([]); }
-    setReady(true);
-  }, []);
-
-  useEffect(() => {
-    if (ready && typeof window !== 'undefined') localStorage.setItem(STORAGE_KEY, JSON.stringify({ members, loans }));
-  }, [members, loans, ready]);
-
-  const franchisees = members.filter(member => member.role === 'franchisee');
-  const dsas = members.filter(member => member.role === 'dsa');
-  const customers = members.filter(member => member.role === 'customer');
-  const disbursedLoans = loans.filter(loan => loan.status === 'disbursed');
-  const totalDisbursement = disbursedLoans.reduce((sum, loan) => sum + Number(loan.disbursedAmount || 0), 0);
-  const totalPayout = Math.round(totalDisbursement * 0.03 * 100) / 100;
-  const filtered = customers.filter(customer => `${customer.name} ${customer.referralCode || ''}`.toLowerCase().includes(search.toLowerCase()));
-  const customerStats = useMemo(() => customers.map(customer => {
-    const disbursed = loans.filter(loan => loan.customerId === customer.id && loan.status === 'disbursed').reduce((sum, loan) => sum + Number(loan.disbursedAmount || 0), 0);
-    return { ...customer, disbursed, payout: Math.round(disbursed * 0.03 * 100) / 100 };
-  }), [customers, loans]);
-
-  function resetForm() { setName(''); setCode(''); setAmount(''); setEditingId(null); }
-  function saveCustomer(event) {
-    event.preventDefault();
-    const cleanName = name.trim();
-    const cleanCode = code.trim();
-    const loanAmount = Number(amount || 0);
-    if (!cleanName || !cleanCode || !Number.isFinite(loanAmount) || loanAmount < 0) {
-      setNotice('Please enter a valid customer name, referral code and loan amount.'); return;
-    }
-    if (customers.some(customer => customer.referralCode === cleanCode && customer.id !== editingId)) {
-      setNotice('Referral code already exists. Please use a unique code.'); return;
-    }
-    if (editingId) {
-      setMembers(current => current.map(customer => customer.id === editingId ? { ...customer, name: cleanName, referralCode: cleanCode } : customer));
-      setLoans(current => {
-        const existing = current.find(loan => loan.customerId === editingId && loan.status === 'disbursed');
-        if (existing) return current.map(loan => loan.id === existing.id ? { ...loan, disbursedAmount: loanAmount } : loan);
-        if (loanAmount > 0) return [...current, { id: `loan-${Date.now()}`, customerId: editingId, status: 'disbursed', disbursedAmount: loanAmount }];
-        return current;
-      });
-      setNotice('Customer updated successfully.');
-    } else {
-      const id = `customer-${Date.now()}`;
-      setMembers(current => [...current, { id, name: cleanName, referralCode: cleanCode, role: 'customer', parentId: 'dsa-root' }]);
-      if (loanAmount > 0) setLoans(current => [...current, { id: `loan-${Date.now()}`, customerId: id, status: 'disbursed', disbursedAmount: loanAmount }]);
-      setNotice('Customer added. Old demo records are not loaded into this clean dashboard.');
-    }
-    resetForm();
-  }
-  function edit(customer) {
-    setEditingId(customer.id); setName(customer.name); setCode(customer.referralCode || '');
-    const currentLoan = loans.find(loan => loan.customerId === customer.id && loan.status === 'disbursed');
-    setAmount(String(currentLoan?.disbursedAmount || 0));
-    setNotice(`Editing ${customer.name}`);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
-  function remove(customer) {
-    if (!window.confirm(`Delete customer ${customer.name} and their linked loan entries?`)) return;
-    setMembers(current => current.filter(member => member.id !== customer.id));
-    setLoans(current => current.filter(loan => loan.customerId !== customer.id));
-    if (editingId === customer.id) resetForm();
-    setNotice(`${customer.name} and linked loan entries deleted.`);
-  }
-  function clearOldDemoData() {
-    if (!window.confirm('Clear all customer entries and loan records from this dashboard? This cannot be undone.')) return;
-    setMembers(ROOT_MEMBERS); setLoans([]); resetForm(); setSearch('');
-    setNotice('All customer and loan demo records cleared.');
-  }
-
-  return <main className="shell">
-    <aside className="sidebar">
-      <div className="brand">PayoutStructure</div>
-      <div className="nav-title">Dashboard</div>
-      <button type="button" className={`nav nav-button ${activeTab === "company" ? "active" : ""}`} onClick={() => setActiveTab("company")}>Company Dashboard</button>
-      <button type="button" className={`nav nav-button ${activeTab === "network" ? "active" : ""}`} onClick={() => setActiveTab("network")}>Franchisee / DSA Dashboard</button>
-      <button type="button" className={`nav nav-button ${activeTab === "customer" ? "active" : ""}`} onClick={() => setActiveTab("customer")}>Customer Dashboard</button>
-      <button type="button" className={`nav nav-button ${activeTab === "payout" ? "active" : ""}`} onClick={() => setActiveTab("payout")}>Payout Management</button>
-      <div className="side-note">Clean dashboard • 3% payout rule</div>
-    </aside>
-    <section className="main">
-      {activeTab === "company" && <><header className="hero" id="company-dashboard"><div className="eyebrow">FINANCE · REFERRALS · PAYOUTS</div><h1>Company Dashboard</h1><p>Company overview: franchisees, DSAs, customers, total disbursement and total payout.</p></header>
-      <div className="stats">
-        <article className="stat"><span>Total Franchisees</span><strong>{franchisees.length}</strong></article>
-        <article className="stat"><span>Total DSAs</span><strong>{dsas.length}</strong></article>
-        <article className="stat"><span>Total Customers</span><strong>{customers.length}</strong></article>
-        <article className="stat"><span>Total Disbursement</span><strong>{money(totalDisbursement)}</strong></article>
-        <article className="stat payout"><span>Total Payout · 3%</span><strong>{money(totalPayout)}</strong><small>{money(totalDisbursement)} × 3%</small></article>
-      </div>
-      </>}
-      {activeTab === "customer" && <><section className="panel" id="customer-form">
-        <div className="panel-head"><div><h2>{editingId ? 'Edit Customer' : 'Add Customer'}</h2><p>Customer details and their disbursed loan amount.</p></div>{editingId && <button className="btn secondary" onClick={resetForm}>Cancel edit</button>}</div>
-        <form className="customer-form" onSubmit={saveCustomer}>
-          <label>Customer name<input value={name} onChange={e => setName(e.target.value)} placeholder="Customer full name" required /></label>
-          <label>Referral code<input value={code} onChange={e => setCode(e.target.value)} placeholder="CU-001" required /></label>
-          <label>Disbursed loan amount (₹)<input type="number" min="0" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} placeholder="600000" /></label>
-          <button className="btn" type="submit">{editingId ? 'Save Customer' : '+ Add Customer'}</button>
-        </form>
-        {notice && <p className="notice" role="status">{notice}</p>}
-      </section>
-      <section className="panel" id="customer-dashboard">
-        <div className="panel-head"><div><h2>Customer Dashboard</h2><p>Customer details, loan payout, edit and delete actions.</p></div><button className="btn danger-outline" onClick={clearOldDemoData}>Clear all old demo data</button></div>
-        <input className="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by customer name or referral code" />
-        <div className="table-wrap"><table><thead><tr><th>Customer</th><th>Referral Code</th><th>Disbursed Loan</th><th>3% Payout</th><th>Actions</th></tr></thead>
-          <tbody>{filtered.map(customer => { const stats = customerStats.find(row => row.id === customer.id); return <tr key={customer.id}><td>{customer.name}</td><td>{customer.referralCode}</td><td>{money(stats?.disbursed)}</td><td className="payout-cell">{money(stats?.payout)}</td><td className="actions"><button className="btn small secondary" onClick={() => edit(customer)}>Edit</button><button className="btn small danger" onClick={() => remove(customer)}>Delete</button></td></tr>; })}
-          {!filtered.length && <tr><td colSpan="5" className="empty">No customer records yet. Add a customer above. Old demo entries are not preloaded.</td></tr>}</tbody>
-        </table></div>
-      </section>
-
-      </>}
-      {activeTab === "network" && <section className="panel" id="network-dashboard">
-        <div className="panel-head"><div><h2>Franchisee &amp; DSA Dashboard</h2><p>Franchisee / DSA member list, referral codes and upline/downline counts.</p></div></div>
-        <div className="table-wrap"><table><thead><tr><th>Member</th><th>Referral Code</th><th>Account</th><th>Upline</th><th>Direct Downline</th></tr></thead><tbody>
-          {[...franchisees, ...dsas].map(member => { const parent = members.find(item => item.id === member.parentId); const count = members.filter(item => item.parentId === member.id).length; return <tr key={member.id}><td>{member.name}</td><td>{member.referralCode || '—'}</td><td>{member.role === 'franchisee' ? 'Franchisee' : 'DSA'}</td><td>{parent?.name || 'Company'}</td><td>{count}</td></tr>; })}
-          {!franchisees.length && !dsas.length && <tr><td colSpan="5" className="empty">No Franchisee / DSA entries yet.</td></tr>}
-        </tbody></table></div>
-      </section>
-      </>}
-      {activeTab === "payout" && <section className="panel" id="payout-management">
-        <div className="panel-head"><div><h2>Payout Management &amp; Calculator</h2><p>Calculate payout and net amount for any loan at exactly 3%.</p></div></div>
-        <div className="calculator"><label>Loan / Disbursement Amount (₹)<input type="number" min="0" step="0.01" value={calculatorAmount} onChange={e => setCalculatorAmount(e.target.value)} placeholder="Enter loan amount" /></label><div className="calc-result"><span>Company Payout · 3%</span><strong>{money(Math.max(0, Number(calculatorAmount || 0)) * 0.03)}</strong></div><div className="calc-result"><span>Net Amount After Payout</span><strong>{money(Math.max(0, Number(calculatorAmount || 0)) * 0.97)}</strong></div></div>
-        <div className="payout-summary"><span>Total Disbursement <strong>{money(totalDisbursement)}</strong></span><span>Payout Rate <strong>3%</strong></span><span>Total Payout <strong>{money(totalPayout)}</strong></span></div>
-        <div className="table-wrap"><table><thead><tr><th>Loan ID</th><th>Customer</th><th>Disbursement</th><th>Payout 3%</th><th>Net After Payout</th></tr></thead><tbody>
-          {disbursedLoans.map(loan => { const customer = members.find(member => member.id === loan.customerId); const payout = Math.round(Number(loan.disbursedAmount || 0) * 0.03 * 100) / 100; return <tr key={loan.id}><td>{loan.id}</td><td>{customer?.name || 'Customer removed'}</td><td>{money(loan.disbursedAmount)}</td><td className="payout-cell">{money(payout)}</td><td>{money(Number(loan.disbursedAmount || 0) - payout)}</td></tr>; })}
-          {!disbursedLoans.length && <tr><td colSpan="5" className="empty">No disbursed loans to show.</td></tr>}
-        </tbody><tfoot><tr><th colSpan="2">Total</th><th>{money(totalDisbursement)}</th><th className="payout-cell">{money(totalPayout)}</th><th>{money(totalDisbursement - totalPayout)}</th></tr></tfoot></table></div>
-      </section>}
-      <footer>Demo data is saved in this browser only. Database / multi-user production storage is not connected yet. Payout rule: exactly 3% of each recorded disbursed loan.</footer>
-    </section>
-  </main>;
-}
+import {useEffect,useMemo,useState} from 'react';
+const KEY='ds-payout-structure-v2', ROOT={id:'company-root',name:'Company',role:'company',parentId:null,referralCode:'COMPANY'};
+const money=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:2}).format(Number(n||0));
+const round=n=>Math.round(Number(n||0)*100)/100, C_RATE=.5, DSA={1:2,2:1.75,3:1.5,4:1.25,5:1,6:.75,7:.5,8:.5}, FR={1:1,2:.75,3:.5,4:.25};
+function depth(m,all){let n=0,x=m,seen=new Set();while(x&&x.id!==ROOT.id&&!seen.has(x.id)){seen.add(x.id);n++;x=all.find(y=>y.id===x.parentId)}return n||1}
+function rate(map,n){return map[Math.min(Math.max(n,1),Math.max(...Object.keys(map).map(Number)))]||0}
+function payout(loan,all){let d=all.find(m=>m.id===loan.dsaId),fr=d&&all.find(m=>m.id===d.parentId&&m.role==='franchisee'),lv=d?depth(d,all):1,a=Number(loan.amount||0),cp=round(a*C_RATE/100),dr=rate(DSA,lv),frR=fr?rate(FR,lv):0,dp=round(a*dr/100),fp=round(a*frR/100);return {...loan,customer:all.find(m=>m.id===loan.customerId),dsa:d,franchisee:fr,level:lv,customerRate:C_RATE,customerPayout:cp,dsaRate:dr,dsaPayout:dp,franchiseRate:frR,franchisePayout:fp,total:round(cp+dp+fp),net:round(a-cp-dp-fp)}}
+export default function CompanyDashboard(){
+const [members,setMembers]=useState([ROOT]),[loans,setLoans]=useState([]),[tab,setTab]=useState('company'),[ready,setReady]=useState(false),[mName,setMName]=useState(''),[mCode,setMCode]=useState(''),[mRole,setMRole]=useState('franchisee'),[mParent,setMParent]=useState(ROOT.id),[cName,setCName]=useState(''),[cCode,setCCode]=useState(''),[cDsa,setCDsa]=useState(''),[amount,setAmount]=useState(''),[editing,setEditing]=useState(null),[search,setSearch]=useState(''),[calcAmount,setCalcAmount]=useState('500000'),[calcDsa,setCalcDsa]=useState(''),[notice,setNotice]=useState('');
+useEffect(()=>{try{let x=JSON.parse(localStorage.getItem(KEY)||'null');if(x){setMembers(x.members?.length?x.members:[ROOT]);setLoans(x.loans||[])}}catch{}setReady(true)},[]);
+useEffect(()=>{if(ready)localStorage.setItem(KEY,JSON.stringify({members,loans}))},[members,loans,ready]);
+const frs=members.filter(x=>x.role==='franchisee'),dsas=members.filter(x=>x.role==='dsa'),customers=members.filter(x=>x.role==='customer'),rows=useMemo(()=>loans.map(l=>payout(l,members)),[loans,members]),total=rows.reduce((s,x)=>s+x.amount,0),totalPay=rows.reduce((s,x)=>s+x.total,0),filtered=customers.filter(x=>(x.name+' '+x.referralCode).toLowerCase().includes(search.toLowerCase())),calc=payout({amount:Number(calcAmount||0),dsaId:calcDsa||dsas[0]?.id},members);
+function addMember(e){e.preventDefault();if(!mName.trim()||!mCode.trim()){setNotice('Name and referral code required.');return}if(members.some(x=>x.referralCode?.toLowerCase()===mCode.trim().toLowerCase())){setNotice('Referral code already exists.');return}if(mRole==='dsa'&&!members.some(x=>x.id===mParent&&x.role==='franchisee')){setNotice('Choose a Franchisee upline for DSA.');return}setMembers(a=>[...a,{id:'member-'+Date.now(),name:mName.trim(),referralCode:mCode.trim(),role:mRole,parentId:mParent||ROOT.id}]);setMName('');setMCode('');setNotice('Member added.')}
+function resetC(){setCName('');setCCode('');setCDsa(dsas[0]?.id||'');setAmount('');setEditing(null)}
+function saveC(e){e.preventDefault();let a=Number(amount||0);if(!cName.trim()||!cCode.trim()||!cDsa||!Number.isFinite(a)||a<=0){setNotice('Enter customer details, DSA and a positive loan amount.');return}if(customers.some(x=>x.referralCode?.toLowerCase()===cCode.trim().toLowerCase()&&x.id!==editing)){setNotice('Customer referral code exists.');return}if(editing){setMembers(x=>x.map(m=>m.id===editing?{...m,name:cName.trim(),referralCode:cCode.trim(),parentId:cDsa}:m));setLoans(x=>{let old=x.find(l=>l.customerId===editing);return old?x.map(l=>l.id===old.id?{...l,dsaId:cDsa,amount:a}:l):[...x,{id:'loan-'+Date.now(),customerId:editing,dsaId:cDsa,amount:a,status:'disbursed'}]});setNotice('Customer and loan updated.')}else{let id='customer-'+Date.now();setMembers(x=>[...x,{id,name:cName.trim(),referralCode:cCode.trim(),role:'customer',parentId:cDsa}]);setLoans(x=>[...x,{id:'loan-'+Date.now(),customerId:id,dsaId:cDsa,amount:a,status:'disbursed'}]);setNotice('Customer and loan added.')}resetC()}
+function editC(c){let l=loans.find(x=>x.customerId===c.id);setEditing(c.id);setCName(c.name);setCCode(c.referralCode);setCDsa(l?.dsaId||c.parentId);setAmount(String(l?.amount||''));setTab('customer')}
+function deleteC(c){if(!confirm('Delete customer and linked loan payout?'))return;setMembers(x=>x.filter(m=>m.id!==c.id));setLoans(x=>x.filter(l=>l.customerId!==c.id));setNotice('Customer deleted.')}
+function deleteM(m){if(!confirm('Delete member and its linked DSA loan records?'))return;setMembers(x=>x.filter(y=>y.id!==m.id));setLoans(x=>x.filter(l=>l.dsaId!==m.id));setNotice('Member deleted.')}
+function clear(){if(!confirm('Clear all members, customers and loans? This cannot be undone.'))return;setMembers([ROOT]);setLoans([]);resetC();setNotice('All app records cleared.')}
+return <main className="shell"><aside className="sidebar"><div className="brand">PayoutStructure</div><div className="nav-title">Dashboard</div>{[['company','Company Dashboard'],['network','Franchisee / DSA Dashboard'],['customer','Customer Dashboard'],['payout','Payout Management']].map(([k,v])=><button key={k} className={'nav nav-button '+(tab===k?'active':'')} onClick={()=>setTab(k)}>{v}</button>)}<div className="side-note">Tiered customer, DSA &amp; Franchisee payout</div></aside><section className="main">
+{tab==='company'&&<><header className="hero"><div className="eyebrow">FINANCE · REFERRALS · PAYOUTS</div><h1>Company Dashboard</h1><p>Overview and commission tiers from uploaded Excel payout structure.</p></header><div className="stats"><article className="stat"><span>Total Franchisees</span><strong>{frs.length}</strong></article><article className="stat"><span>Total DSAs</span><strong>{dsas.length}</strong></article><article className="stat"><span>Total Customers</span><strong>{customers.length}</strong></article><article className="stat"><span>Total Disbursement</span><strong>{money(total)}</strong></article><article className="stat payout"><span>Total Payout</span><strong>{money(totalPay)}</strong><small>Customer + DSA + Franchisee</small></article></div><section className="panel"><div className="panel-head"><div><h2>Commission Rate Schedule</h2><p>Excel levels: customer 0.50%; DSA and Franchisee rates vary by level.</p></div><button className="btn danger-outline" onClick={clear}>Clear all app data</button></div><div className="table-wrap"><table><thead><tr><th>Level</th><th>Customer</th><th>DSA</th><th>Franchisee</th><th>Total</th></tr></thead><tbody>{Array.from({length:8},(_,i)=>i+1).map(n=><tr key={n}><td>{n}</td><td>0.50%</td><td>{rate(DSA,n)}%</td><td>{rate(FR,n)}%</td><td>{round(.5+rate(DSA,n)+rate(FR,n))}%</td></tr>)}</tbody></table></div></section></>}
+{tab==='network'&&<><section className="panel"><div className="panel-head"><div><h2>Add Franchisee / DSA</h2><p>Add Franchisees first, then DSAs under a Franchisee.</p></div></div><form className="customer-form" onSubmit={addMember}><label>Name<input value={mName} onChange={e=>setMName(e.target.value)} required/></label><label>Referral code<input value={mCode} onChange={e=>setMCode(e.target.value)} required/></label><label>Account type<select value={mRole} onChange={e=>setMRole(e.target.value)}><option value="franchisee">Franchisee</option><option value="dsa">DSA</option></select></label><label>Upline<select value={mParent} onChange={e=>setMParent(e.target.value)}><option value={ROOT.id}>Company</option>{frs.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label><button className="btn">+ Add Member</button></form>{notice&&<p className="notice">{notice}</p>}</section><section className="panel"><h2>Franchisee &amp; DSA Directory</h2><div className="table-wrap"><table><thead><tr><th>Name</th><th>Code</th><th>Role</th><th>Upline</th><th>Level</th><th>Action</th></tr></thead><tbody>{[...frs,...dsas].map(x=><tr key={x.id}><td>{x.name}</td><td>{x.referralCode}</td><td>{x.role}</td><td>{members.find(m=>m.id===x.parentId)?.name||'Company'}</td><td>{depth(x,members)}</td><td><button className="btn small danger" onClick={()=>deleteM(x)}>Delete</button></td></tr>)}{!frs.length&&!dsas.length&&<tr><td colSpan="6" className="empty">Add members above.</td></tr>}</tbody></table></div></section></>}
+{tab==='customer'&&<><section className="panel"><div className="panel-head"><div><h2>{editing?'Edit Customer & Loan':'Add Customer & Loan'}</h2><p>Every loan automatically calculates Customer 0.5% + tier-based DSA + Franchisee payout.</p></div>{editing&&<button className="btn secondary" onClick={resetC}>Cancel</button>}</div><form className="customer-form" onSubmit={saveC}><label>Customer name<input value={cName} onChange={e=>setCName(e.target.value)} required/></label><label>Referral code<input value={cCode} onChange={e=>setCCode(e.target.value)} required/></label><label>DSA<select value={cDsa} onChange={e=>setCDsa(e.target.value)} required><option value="">Select DSA</option>{dsas.map(x=><option key={x.id} value={x.id}>{x.name} · Level {depth(x,members)}</option>)}</select></label><label>Loan disbursed (₹)<input type="number" min="1" step="0.01" value={amount} onChange={e=>setAmount(e.target.value)} required/></label><button className="btn">{editing?'Save Customer':'Add Customer & Loan'}</button></form>{notice&&<p className="notice">{notice}</p>}</section><section className="panel"><h2>Customer Directory</h2><input className="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search customer or referral code"/><div className="table-wrap"><table><thead><tr><th>Customer</th><th>Code</th><th>DSA</th><th>Loan</th><th>Customer 0.5%</th><th>Actions</th></tr></thead><tbody>{filtered.map(c=>{let l=rows.find(x=>x.customerId===c.id);return <tr key={c.id}><td>{c.name}</td><td>{c.referralCode}</td><td>{l?.dsa?.name||'—'}</td><td>{money(l?.amount)}</td><td>{money(l?.customerPayout)}</td><td className="actions"><button className="btn small secondary" onClick={()=>editC(c)}>Edit</button><button className="btn small danger" onClick={()=>deleteC(c)}>Delete</button></td></tr>})}{!filtered.length&&<tr><td colSpan="6" className="empty">No customers yet.</td></tr>}</tbody></table></div></section></>}
+{tab==='payout'&&<><section className="panel"><div className="panel-head"><div><h2>Payout Management &amp; Calculator</h2><p>Choose a DSA tier and enter any loan amount to calculate the payout split.</p></div></div><div className="calculator"><label>Loan amount (₹)<input type="number" min="0" step="0.01" value={calcAmount} onChange={e=>setCalcAmount(e.target.value)}/></label><label>DSA<select value={calcDsa} onChange={e=>setCalcDsa(e.target.value)}><option value="">First available DSA</option>{dsas.map(x=><option key={x.id} value={x.id}>{x.name} · Level {depth(x,members)}</option>)}</select></label><div className="calc-result"><span>Customer · {calc.customerRate}%</span><strong>{money(calc.customerPayout)}</strong></div><div className="calc-result"><span>DSA · {calc.dsaRate}%</span><strong>{money(calc.dsaPayout)}</strong></div><div className="calc-result"><span>Franchisee · {calc.franchiseRate}%</span><strong>{money(calc.franchisePayout)}</strong></div><div className="calc-result"><span>Total payout · {round(calc.customerRate+calc.dsaRate+calc.franchiseRate)}%</span><strong>{money(calc.total)}</strong></div><div className="calc-result"><span>Net after payout</span><strong>{money(calc.net)}</strong></div></div></section><section className="panel"><h2>Loan-wise Payout Ledger</h2><div className="table-wrap"><table><thead><tr><th>Customer</th><th>Loan</th><th>Customer payout</th><th>DSA / rate</th><th>DSA payout</th><th>Franchisee / rate</th><th>Franchise payout</th><th>Total payout</th><th>Net</th></tr></thead><tbody>{rows.map(l=><tr key={l.id}><td>{l.customer?.name}</td><td>{money(l.amount)}</td><td>{money(l.customerPayout)} ({l.customerRate}%)</td><td>{l.dsa?.name||'—'} ({l.dsaRate}%)</td><td>{money(l.dsaPayout)}</td><td>{l.franchisee?.name||'—'} ({l.franchiseRate}%)</td><td>{money(l.franchisePayout)}</td><td>{money(l.total)}</td><td>{money(l.net)}</td></tr>)}{!rows.length&&<tr><td colSpan="9" className="empty">Add customer loans to populate this ledger.</td></tr>}</tbody><tfoot><tr><th>Total</th><th>{money(total)}</th><th colSpan="5">Combined payouts</th><th>{money(totalPay)}</th><th>{money(total-totalPay)}</th></tr></tfoot></table></div></section></>}
+<footer>Data saves in this browser only; production database and multi-user persistence are not connected. Verify the commission tier and hierarchy before actual payout.</footer></section></main>}
