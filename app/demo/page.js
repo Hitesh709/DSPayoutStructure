@@ -21,6 +21,8 @@ export default function CompanyDashboard() {
   const [search, setSearch] = useState('');
   const [notice, setNotice] = useState('');
   const [ready, setReady] = useState(false);
+  const [activeTab, setActiveTab] = useState('company');
+  const [calculatorAmount, setCalculatorAmount] = useState('600000');
 
   useEffect(() => {
     try {
@@ -103,14 +105,14 @@ export default function CompanyDashboard() {
     <aside className="sidebar">
       <div className="brand">PayoutStructure</div>
       <div className="nav-title">Dashboard</div>
-      <a className="nav active" href="#company-dashboard">Company Dashboard</a>
-      <a className="nav" href="#network-dashboard">Franchisee / DSA Dashboard</a>
-      <a className="nav" href="#customer-dashboard">Customer Dashboard</a>
-      <a className="nav" href="#payout-management">Payout Management</a>
+      <button type="button" className={`nav nav-button ${activeTab === "company" ? "active" : ""}`} onClick={() => setActiveTab("company")}>Company Dashboard</button>
+      <button type="button" className={`nav nav-button ${activeTab === "network" ? "active" : ""}`} onClick={() => setActiveTab("network")}>Franchisee / DSA Dashboard</button>
+      <button type="button" className={`nav nav-button ${activeTab === "customer" ? "active" : ""}`} onClick={() => setActiveTab("customer")}>Customer Dashboard</button>
+      <button type="button" className={`nav nav-button ${activeTab === "payout" ? "active" : ""}`} onClick={() => setActiveTab("payout")}>Payout Management</button>
       <div className="side-note">Clean dashboard • 3% payout rule</div>
     </aside>
     <section className="main">
-      <header className="hero" id="company-dashboard"><div className="eyebrow">FINANCE · REFERRALS · PAYOUTS</div><h1>Company Dashboard</h1><p>Company overview: franchisees, DSAs, customers, total disbursement and total payout.</p></header>
+      {activeTab === "company" && <><header className="hero" id="company-dashboard"><div className="eyebrow">FINANCE · REFERRALS · PAYOUTS</div><h1>Company Dashboard</h1><p>Company overview: franchisees, DSAs, customers, total disbursement and total payout.</p></header>
       <div className="stats">
         <article className="stat"><span>Total Franchisees</span><strong>{franchisees.length}</strong></article>
         <article className="stat"><span>Total DSAs</span><strong>{dsas.length}</strong></article>
@@ -118,7 +120,8 @@ export default function CompanyDashboard() {
         <article className="stat"><span>Total Disbursement</span><strong>{money(totalDisbursement)}</strong></article>
         <article className="stat payout"><span>Total Payout · 3%</span><strong>{money(totalPayout)}</strong><small>{money(totalDisbursement)} × 3%</small></article>
       </div>
-      <section className="panel" id="customer-form">
+      </>}
+      {activeTab === "customer" && <><section className="panel" id="customer-form">
         <div className="panel-head"><div><h2>{editingId ? 'Edit Customer' : 'Add Customer'}</h2><p>Customer details and their disbursed loan amount.</p></div>{editingId && <button className="btn secondary" onClick={resetForm}>Cancel edit</button>}</div>
         <form className="customer-form" onSubmit={saveCustomer}>
           <label>Customer name<input value={name} onChange={e => setName(e.target.value)} placeholder="Customer full name" required /></label>
@@ -137,21 +140,24 @@ export default function CompanyDashboard() {
         </table></div>
       </section>
 
-      <section className="panel" id="network-dashboard">
+      </>}
+      {activeTab === "network" && <section className="panel" id="network-dashboard">
         <div className="panel-head"><div><h2>Franchisee &amp; DSA Dashboard</h2><p>Franchisee / DSA member list, referral codes and upline/downline counts.</p></div></div>
         <div className="table-wrap"><table><thead><tr><th>Member</th><th>Referral Code</th><th>Account</th><th>Upline</th><th>Direct Downline</th></tr></thead><tbody>
           {[...franchisees, ...dsas].map(member => { const parent = members.find(item => item.id === member.parentId); const count = members.filter(item => item.parentId === member.id).length; return <tr key={member.id}><td>{member.name}</td><td>{member.referralCode || '—'}</td><td>{member.role === 'franchisee' ? 'Franchisee' : 'DSA'}</td><td>{parent?.name || 'Company'}</td><td>{count}</td></tr>; })}
           {!franchisees.length && !dsas.length && <tr><td colSpan="5" className="empty">No Franchisee / DSA entries yet.</td></tr>}
         </tbody></table></div>
       </section>
-      <section className="panel" id="payout-management">
-        <div className="panel-head"><div><h2>Payout Management</h2><p>Loan-wise company payout is calculated at exactly 3% of disbursed amount.</p></div></div>
+      </>}
+      {activeTab === "payout" && <section className="panel" id="payout-management">
+        <div className="panel-head"><div><h2>Payout Management &amp; Calculator</h2><p>Calculate payout and net amount for any loan at exactly 3%.</p></div></div>
+        <div className="calculator"><label>Loan / Disbursement Amount (₹)<input type="number" min="0" step="0.01" value={calculatorAmount} onChange={e => setCalculatorAmount(e.target.value)} placeholder="Enter loan amount" /></label><div className="calc-result"><span>Company Payout · 3%</span><strong>{money(Math.max(0, Number(calculatorAmount || 0)) * 0.03)}</strong></div><div className="calc-result"><span>Net Amount After Payout</span><strong>{money(Math.max(0, Number(calculatorAmount || 0)) * 0.97)}</strong></div></div>
         <div className="payout-summary"><span>Total Disbursement <strong>{money(totalDisbursement)}</strong></span><span>Payout Rate <strong>3%</strong></span><span>Total Payout <strong>{money(totalPayout)}</strong></span></div>
         <div className="table-wrap"><table><thead><tr><th>Loan ID</th><th>Customer</th><th>Disbursement</th><th>Payout 3%</th><th>Net After Payout</th></tr></thead><tbody>
           {disbursedLoans.map(loan => { const customer = members.find(member => member.id === loan.customerId); const payout = Math.round(Number(loan.disbursedAmount || 0) * 0.03 * 100) / 100; return <tr key={loan.id}><td>{loan.id}</td><td>{customer?.name || 'Customer removed'}</td><td>{money(loan.disbursedAmount)}</td><td className="payout-cell">{money(payout)}</td><td>{money(Number(loan.disbursedAmount || 0) - payout)}</td></tr>; })}
           {!disbursedLoans.length && <tr><td colSpan="5" className="empty">No disbursed loans to show.</td></tr>}
         </tbody><tfoot><tr><th colSpan="2">Total</th><th>{money(totalDisbursement)}</th><th className="payout-cell">{money(totalPayout)}</th><th>{money(totalDisbursement - totalPayout)}</th></tr></tfoot></table></div>
-      </section>
+      </section>}
       <footer>Demo data is saved in this browser only. Database / multi-user production storage is not connected yet. Payout rule: exactly 3% of each recorded disbursed loan.</footer>
     </section>
   </main>;
