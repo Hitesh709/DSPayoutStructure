@@ -38,8 +38,11 @@ export default function CompanyDashboard() {
     if (ready && typeof window !== 'undefined') localStorage.setItem(STORAGE_KEY, JSON.stringify({ members, loans }));
   }, [members, loans, ready]);
 
+  const franchisees = members.filter(member => member.role === 'franchisee');
+  const dsas = members.filter(member => member.role === 'dsa');
   const customers = members.filter(member => member.role === 'customer');
-  const totalDisbursement = loans.filter(loan => loan.status === 'disbursed').reduce((sum, loan) => sum + Number(loan.disbursedAmount || 0), 0);
+  const disbursedLoans = loans.filter(loan => loan.status === 'disbursed');
+  const totalDisbursement = disbursedLoans.reduce((sum, loan) => sum + Number(loan.disbursedAmount || 0), 0);
   const totalPayout = Math.round(totalDisbursement * 0.03 * 100) / 100;
   const filtered = customers.filter(customer => `${customer.name} ${customer.referralCode || ''}`.toLowerCase().includes(search.toLowerCase()));
   const customerStats = useMemo(() => customers.map(customer => {
@@ -100,19 +103,20 @@ export default function CompanyDashboard() {
     <aside className="sidebar">
       <div className="brand">PayoutStructure</div>
       <div className="nav-title">Dashboard</div>
-      <a className="nav active" href="/demo">Company Dashboard</a>
-      <a className="nav" href="#members">Franchisee / DSA</a>
-      <a className="nav" href="#members">Customer Dashboard</a>
-      <a className="nav" href="#customer-form">Payout Management</a>
+      <a className="nav active" href="#company-dashboard">Company Dashboard</a>
+      <a className="nav" href="#network-dashboard">Franchisee / DSA Dashboard</a>
+      <a className="nav" href="#customer-dashboard">Customer Dashboard</a>
+      <a className="nav" href="#payout-management">Payout Management</a>
       <div className="side-note">Clean dashboard • 3% payout rule</div>
     </aside>
     <section className="main">
-      <header className="hero"><div className="eyebrow">FINANCE · REFERRALS · PAYOUTS</div><h1>Company Dashboard</h1><p>Manage customers and calculate the company payout at a fixed 3% of actual disbursement.</p></header>
+      <header className="hero" id="company-dashboard"><div className="eyebrow">FINANCE · REFERRALS · PAYOUTS</div><h1>Company Dashboard</h1><p>Company overview: franchisees, DSAs, customers, total disbursement and total payout.</p></header>
       <div className="stats">
+        <article className="stat"><span>Total Franchisees</span><strong>{franchisees.length}</strong></article>
+        <article className="stat"><span>Total DSAs</span><strong>{dsas.length}</strong></article>
         <article className="stat"><span>Total Customers</span><strong>{customers.length}</strong></article>
-        <article className="stat"><span>Disbursed Loans</span><strong>{loans.filter(loan => loan.status === 'disbursed').length}</strong></article>
         <article className="stat"><span>Total Disbursement</span><strong>{money(totalDisbursement)}</strong></article>
-        <article className="stat payout"><span>Company Payout · 3%</span><strong>{money(totalPayout)}</strong><small>{money(totalDisbursement)} × 3%</small></article>
+        <article className="stat payout"><span>Total Payout · 3%</span><strong>{money(totalPayout)}</strong><small>{money(totalDisbursement)} × 3%</small></article>
       </div>
       <section className="panel" id="customer-form">
         <div className="panel-head"><div><h2>{editingId ? 'Edit Customer' : 'Add Customer'}</h2><p>Customer details and their disbursed loan amount.</p></div>{editingId && <button className="btn secondary" onClick={resetForm}>Cancel edit</button>}</div>
@@ -124,13 +128,29 @@ export default function CompanyDashboard() {
         </form>
         {notice && <p className="notice" role="status">{notice}</p>}
       </section>
-      <section className="panel" id="members">
-        <div className="panel-head"><div><h2>Customer List</h2><p>Edit customer details or remove a customer and linked loan record.</p></div><button className="btn danger-outline" onClick={clearOldDemoData}>Clear all old demo data</button></div>
+      <section className="panel" id="customer-dashboard">
+        <div className="panel-head"><div><h2>Customer Dashboard</h2><p>Customer details, loan payout, edit and delete actions.</p></div><button className="btn danger-outline" onClick={clearOldDemoData}>Clear all old demo data</button></div>
         <input className="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by customer name or referral code" />
         <div className="table-wrap"><table><thead><tr><th>Customer</th><th>Referral Code</th><th>Disbursed Loan</th><th>3% Payout</th><th>Actions</th></tr></thead>
           <tbody>{filtered.map(customer => { const stats = customerStats.find(row => row.id === customer.id); return <tr key={customer.id}><td>{customer.name}</td><td>{customer.referralCode}</td><td>{money(stats?.disbursed)}</td><td className="payout-cell">{money(stats?.payout)}</td><td className="actions"><button className="btn small secondary" onClick={() => edit(customer)}>Edit</button><button className="btn small danger" onClick={() => remove(customer)}>Delete</button></td></tr>; })}
           {!filtered.length && <tr><td colSpan="5" className="empty">No customer records yet. Add a customer above. Old demo entries are not preloaded.</td></tr>}</tbody>
         </table></div>
+      </section>
+
+      <section className="panel" id="network-dashboard">
+        <div className="panel-head"><div><h2>Franchisee &amp; DSA Dashboard</h2><p>Franchisee / DSA member list, referral codes and upline/downline counts.</p></div></div>
+        <div className="table-wrap"><table><thead><tr><th>Member</th><th>Referral Code</th><th>Account</th><th>Upline</th><th>Direct Downline</th></tr></thead><tbody>
+          {[...franchisees, ...dsas].map(member => { const parent = members.find(item => item.id === member.parentId); const count = members.filter(item => item.parentId === member.id).length; return <tr key={member.id}><td>{member.name}</td><td>{member.referralCode || '—'}</td><td>{member.role === 'franchisee' ? 'Franchisee' : 'DSA'}</td><td>{parent?.name || 'Company'}</td><td>{count}</td></tr>; })}
+          {!franchisees.length && !dsas.length && <tr><td colSpan="5" className="empty">No Franchisee / DSA entries yet.</td></tr>}
+        </tbody></table></div>
+      </section>
+      <section className="panel" id="payout-management">
+        <div className="panel-head"><div><h2>Payout Management</h2><p>Loan-wise company payout is calculated at exactly 3% of disbursed amount.</p></div></div>
+        <div className="payout-summary"><span>Total Disbursement <strong>{money(totalDisbursement)}</strong></span><span>Payout Rate <strong>3%</strong></span><span>Total Payout <strong>{money(totalPayout)}</strong></span></div>
+        <div className="table-wrap"><table><thead><tr><th>Loan ID</th><th>Customer</th><th>Disbursement</th><th>Payout 3%</th><th>Net After Payout</th></tr></thead><tbody>
+          {disbursedLoans.map(loan => { const customer = members.find(member => member.id === loan.customerId); const payout = Math.round(Number(loan.disbursedAmount || 0) * 0.03 * 100) / 100; return <tr key={loan.id}><td>{loan.id}</td><td>{customer?.name || 'Customer removed'}</td><td>{money(loan.disbursedAmount)}</td><td className="payout-cell">{money(payout)}</td><td>{money(Number(loan.disbursedAmount || 0) - payout)}</td></tr>; })}
+          {!disbursedLoans.length && <tr><td colSpan="5" className="empty">No disbursed loans to show.</td></tr>}
+        </tbody><tfoot><tr><th colSpan="2">Total</th><th>{money(totalDisbursement)}</th><th className="payout-cell">{money(totalPayout)}</th><th>{money(totalDisbursement - totalPayout)}</th></tr></tfoot></table></div>
       </section>
       <footer>Demo data is saved in this browser only. Database / multi-user production storage is not connected yet. Payout rule: exactly 3% of each recorded disbursed loan.</footer>
     </section>
