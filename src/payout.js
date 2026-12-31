@@ -162,7 +162,7 @@ export function calculatePayouts({ members, loans, rates = DEFAULT_RATES }) {
     const amount = Number(lines[0].disbursedAmount);
     const gross = lines.reduce((sum, line) => sum + line.payout, 0);
     const cap = money(amount * MAX_TOTAL_PAYOUT_RATE_PER_LOAN / 100);
-    if (gross > cap && gross > 0) {
+    if (gross > 0) { // scale up or down to exactly 3% of each loan
       const factor = cap / gross;
       let assigned = 0;
       lines.forEach((line, index) => {
