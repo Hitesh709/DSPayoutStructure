@@ -13,6 +13,7 @@ export const DEFAULT_RATES = Object.freeze({
 
 const ROLES = new Set(["company", "franchisee", "dsa", "customer"]);
 const money = (n) => Number((Number(n) || 0).toFixed(2));
+export const MAX_TOTAL_PAYOUT_RATE_PER_LOAN = 3;
 
 export function validateNetwork(members, loans = []) {
   const errors = [];
@@ -147,6 +148,44 @@ export function calculatePayouts({ members, loans, rates = DEFAULT_RATES }) {
         byDepth: [...depthSummary.values()].sort((a, b) => a.level - b.level), lines,
       };
       (role === "dsa" ? dsaResults : franchiseeResults).push(result);
+    }
+  }
+  // Cap the aggregate payout across all recipients at 3% for each individual disbursed loan.
+  // If tier rules exceed the cap, scale each payout line proportionally to preserve shares.
+  const payoutLines = [...customerResults, ...dsaResults, ...franchiseeResults].flatMap(r => r.lines);
+  const byLoan = new Map();
+  for (const line of payoutLines) {
+    if (!byLoan.has(line.loanId)) byLoan.set(line.loanId, []);
+    byLoan.get(line.loanId).push(line);
+  }
+  for (const lines of byLoan.values()) {
+    const amount = Number(lines[0].disbursedAmount);
+    const gross = lines.reduce((sum, line) => sum + line.payout, 0);
+    const cap = money(amount * MAX_TOTAL_PAYOUT_RATE_PER_LOAN / 100);
+    if (gross > 0) { // scale up or down to exactly 3% of each loan
+      const factor = cap / gross;
+      let assigned = 0;
+      lines.forEach((line, index) => {
+        line.payout = index === lines.length - 1 ? money(cap - assigned) : money(line.payout * factor);
+        assigned = money(assigned + line.payout);
+        line.rate = money(line.payout / amount * 100);
+      });
+    }
+  }
+  // Recalculate displayed totals from the capped audit lines.
+  for (const result of [...customerResults, ...dsaResults, ...franchiseeResults]) {
+    result.payout = money(result.lines.reduce((sum, line) => sum + line.payout, 0));
+    result.eligibleLoanVolume = money(result.lines.reduce((sum, line) => sum + line.disbursedAmount, 0));
+    if (result.byDepth) {
+      const summary = new Map();
+      for (const line of result.lines) {
+        const current = summary.get(line.level) || { level: line.level, loanVolume: 0, payout: 0, rate: line.rate };
+        current.loanVolume = money(current.loanVolume + line.disbursedAmount);
+        current.payout = money(current.payout + line.payout);
+        current.rate = line.rate;
+        summary.set(line.level, current);
+      }
+      result.byDepth = [...summary.values()].sort((a, b) => a.level - b.level);
     }
   }
   const totalDisbursement = money(eligibleLoans.reduce((s, l) => s + Number(l.disbursedAmount), 0));

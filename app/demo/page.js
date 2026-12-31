@@ -1,0 +1,138 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+
+const STORAGE_KEY = 'ds-payout-clean-v1';
+const ROOT_MEMBERS = [
+  { id: 'company-root', name: 'Company', role: 'company', parentId: null },
+  { id: 'franchisee-root', name: 'Main Franchisee', role: 'franchisee', parentId: 'company-root', referralCode: 'FR-001' },
+  { id: 'dsa-root', name: 'Main DSA', role: 'dsa', parentId: 'franchisee-root', referralCode: 'DSA-001' },
+];
+const emptyState = { members: ROOT_MEMBERS, loans: [] };
+const money = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value || 0);
+
+export default function CompanyDashboard() {
+  const [members, setMembers] = useState(ROOT_MEMBERS);
+  const [loans, setLoans] = useState([]);
+  const [name, setName] = useState('');
+  const [code, setCode] = useState('');
+  const [amount, setAmount] = useState('');
+  const [editingId, setEditingId] = useState(null);
+  const [search, setSearch] = useState('');
+  const [notice, setNotice] = useState('');
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        setMembers(Array.isArray(parsed.members) ? parsed.members : ROOT_MEMBERS);
+        setLoans(Array.isArray(parsed.loans) ? parsed.loans : []);
+      }
+    } catch { setMembers(ROOT_MEMBERS); setLoans([]); }
+    setReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (ready && typeof window !== 'undefined') localStorage.setItem(STORAGE_KEY, JSON.stringify({ members, loans }));
+  }, [members, loans, ready]);
+
+  const customers = members.filter(member => member.role === 'customer');
+  const totalDisbursement = loans.filter(loan => loan.status === 'disbursed').reduce((sum, loan) => sum + Number(loan.disbursedAmount || 0), 0);
+  const totalPayout = Math.round(totalDisbursement * 0.03 * 100) / 100;
+  const filtered = customers.filter(customer => `${customer.name} ${customer.referralCode || ''}`.toLowerCase().includes(search.toLowerCase()));
+  const customerStats = useMemo(() => customers.map(customer => {
+    const disbursed = loans.filter(loan => loan.customerId === customer.id && loan.status === 'disbursed').reduce((sum, loan) => sum + Number(loan.disbursedAmount || 0), 0);
+    return { ...customer, disbursed, payout: Math.round(disbursed * 0.03 * 100) / 100 };
+  }), [customers, loans]);
+
+  function resetForm() { setName(''); setCode(''); setAmount(''); setEditingId(null); }
+  function saveCustomer(event) {
+    event.preventDefault();
+    const cleanName = name.trim();
+    const cleanCode = code.trim();
+    const loanAmount = Number(amount || 0);
+    if (!cleanName || !cleanCode || !Number.isFinite(loanAmount) || loanAmount < 0) {
+      setNotice('Please enter a valid customer name, referral code and loan amount.'); return;
+    }
+    if (customers.some(customer => customer.referralCode === cleanCode && customer.id !== editingId)) {
+      setNotice('Referral code already exists. Please use a unique code.'); return;
+    }
+    if (editingId) {
+      setMembers(current => current.map(customer => customer.id === editingId ? { ...customer, name: cleanName, referralCode: cleanCode } : customer));
+      setLoans(current => {
+        const existing = current.find(loan => loan.customerId === editingId && loan.status === 'disbursed');
+        if (existing) return current.map(loan => loan.id === existing.id ? { ...loan, disbursedAmount: loanAmount } : loan);
+        if (loanAmount > 0) return [...current, { id: `loan-${Date.now()}`, customerId: editingId, status: 'disbursed', disbursedAmount: loanAmount }];
+        return current;
+      });
+      setNotice('Customer updated successfully.');
+    } else {
+      const id = `customer-${Date.now()}`;
+      setMembers(current => [...current, { id, name: cleanName, referralCode: cleanCode, role: 'customer', parentId: 'dsa-root' }]);
+      if (loanAmount > 0) setLoans(current => [...current, { id: `loan-${Date.now()}`, customerId: id, status: 'disbursed', disbursedAmount: loanAmount }]);
+      setNotice('Customer added. Old demo records are not loaded into this clean dashboard.');
+    }
+    resetForm();
+  }
+  function edit(customer) {
+    setEditingId(customer.id); setName(customer.name); setCode(customer.referralCode || '');
+    const currentLoan = loans.find(loan => loan.customerId === customer.id && loan.status === 'disbursed');
+    setAmount(String(currentLoan?.disbursedAmount || 0));
+    setNotice(`Editing ${customer.name}`);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  function remove(customer) {
+    if (!window.confirm(`Delete customer ${customer.name} and their linked loan entries?`)) return;
+    setMembers(current => current.filter(member => member.id !== customer.id));
+    setLoans(current => current.filter(loan => loan.customerId !== customer.id));
+    if (editingId === customer.id) resetForm();
+    setNotice(`${customer.name} and linked loan entries deleted.`);
+  }
+  function clearOldDemoData() {
+    if (!window.confirm('Clear all customer entries and loan records from this dashboard? This cannot be undone.')) return;
+    setMembers(ROOT_MEMBERS); setLoans([]); resetForm(); setSearch('');
+    setNotice('All customer and loan demo records cleared.');
+  }
+
+  return <main className="shell">
+    <aside className="sidebar">
+      <div className="brand">PayoutStructure</div>
+      <div className="nav-title">Dashboard</div>
+      <a className="nav active" href="/demo">Company Dashboard</a>
+      <a className="nav" href="#members">Franchisee / DSA</a>
+      <a className="nav" href="#members">Customer Dashboard</a>
+      <a className="nav" href="#customer-form">Payout Management</a>
+      <div className="side-note">Clean dashboard • 3% payout rule</div>
+    </aside>
+    <section className="main">
+      <header className="hero"><div className="eyebrow">FINANCE · REFERRALS · PAYOUTS</div><h1>Company Dashboard</h1><p>Manage customers and calculate the company payout at a fixed 3% of actual disbursement.</p></header>
+      <div className="stats">
+        <article className="stat"><span>Total Customers</span><strong>{customers.length}</strong></article>
+        <article className="stat"><span>Disbursed Loans</span><strong>{loans.filter(loan => loan.status === 'disbursed').length}</strong></article>
+        <article className="stat"><span>Total Disbursement</span><strong>{money(totalDisbursement)}</strong></article>
+        <article className="stat payout"><span>Company Payout · 3%</span><strong>{money(totalPayout)}</strong><small>{money(totalDisbursement)} × 3%</small></article>
+      </div>
+      <section className="panel" id="customer-form">
+        <div className="panel-head"><div><h2>{editingId ? 'Edit Customer' : 'Add Customer'}</h2><p>Customer details and their disbursed loan amount.</p></div>{editingId && <button className="btn secondary" onClick={resetForm}>Cancel edit</button>}</div>
+        <form className="customer-form" onSubmit={saveCustomer}>
+          <label>Customer name<input value={name} onChange={e => setName(e.target.value)} placeholder="Customer full name" required /></label>
+          <label>Referral code<input value={code} onChange={e => setCode(e.target.value)} placeholder="CU-001" required /></label>
+          <label>Disbursed loan amount (₹)<input type="number" min="0" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} placeholder="600000" /></label>
+          <button className="btn" type="submit">{editingId ? 'Save Customer' : '+ Add Customer'}</button>
+        </form>
+        {notice && <p className="notice" role="status">{notice}</p>}
+      </section>
+      <section className="panel" id="members">
+        <div className="panel-head"><div><h2>Customer List</h2><p>Edit customer details or remove a customer and linked loan record.</p></div><button className="btn danger-outline" onClick={clearOldDemoData}>Clear all old demo data</button></div>
+        <input className="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by customer name or referral code" />
+        <div className="table-wrap"><table><thead><tr><th>Customer</th><th>Referral Code</th><th>Disbursed Loan</th><th>3% Payout</th><th>Actions</th></tr></thead>
+          <tbody>{filtered.map(customer => { const stats = customerStats.find(row => row.id === customer.id); return <tr key={customer.id}><td>{customer.name}</td><td>{customer.referralCode}</td><td>{money(stats?.disbursed)}</td><td className="payout-cell">{money(stats?.payout)}</td><td className="actions"><button className="btn small secondary" onClick={() => edit(customer)}>Edit</button><button className="btn small danger" onClick={() => remove(customer)}>Delete</button></td></tr>; })}
+          {!filtered.length && <tr><td colSpan="5" className="empty">No customer records yet. Add a customer above. Old demo entries are not preloaded.</td></tr>}</tbody>
+        </table></div>
+      </section>
+      <footer>Demo data is saved in this browser only. Database / multi-user production storage is not connected yet. Payout rule: exactly 3% of each recorded disbursed loan.</footer>
+    </section>
+  </main>;
+}
