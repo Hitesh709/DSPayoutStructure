@@ -70,3 +70,17 @@ test("Excel rates are applied; level 6 onward uses 0.25%", () => {
   const r = calculatePayouts({ members: buildChain(6), loans: loansFor(6, 500000) });
   assert.equal(r.dsaResults[0].byDepth.find(x => x.level === 6).rate, 0.25);
 });
+
+test("Total payout to all recipients on any one loan is capped at 3%", () => {
+  const members = buildChain(7);
+  const loans = loansFor(7, 1000000);
+  const r = calculatePayouts({ members, loans });
+  const loanId = "l7";
+  const lines = [...r.customerResults, ...r.dsaResults, ...r.franchiseeResults]
+    .flatMap(result => result.lines)
+    .filter(line => line.loanId === loanId);
+  const totalForLoan = lines.reduce((sum, line) => sum + line.payout, 0);
+  assert.ok(totalForLoan <= 30000.01, "aggregate recipient payout must not exceed 3% of 1,000,000");
+  assert.equal(totalForLoan, 30000);
+  assert.ok(lines.every(line => line.rate >= 0));
+});
