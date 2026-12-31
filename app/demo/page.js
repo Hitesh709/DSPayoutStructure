@@ -20,6 +20,7 @@ export default function CompanyDashboard() {
   const [editingId, setEditingId] = useState(null);
   const [search, setSearch] = useState('');
   const [notice, setNotice] = useState('');
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     try {
@@ -30,11 +31,12 @@ export default function CompanyDashboard() {
         setLoans(Array.isArray(parsed.loans) ? parsed.loans : []);
       }
     } catch { setMembers(ROOT_MEMBERS); setLoans([]); }
+    setReady(true);
   }, []);
 
   useEffect(() => {
-    if (typeof window !== 'undefined') localStorage.setItem(STORAGE_KEY, JSON.stringify({ members, loans }));
-  }, [members, loans]);
+    if (ready && typeof window !== 'undefined') localStorage.setItem(STORAGE_KEY, JSON.stringify({ members, loans }));
+  }, [members, loans, ready]);
 
   const customers = members.filter(member => member.role === 'customer');
   const totalDisbursement = loans.filter(loan => loan.status === 'disbursed').reduce((sum, loan) => sum + Number(loan.disbursedAmount || 0), 0);
