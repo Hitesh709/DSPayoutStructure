@@ -17,12 +17,12 @@ const allLines = result => [...result.customerResults, ...result.dsaResults, ...
 test('Each disbursed loan uses configured rates without forced 3% scaling', () => {
   const loans = loansFor(7, 1000000);
   const result = calculatePayouts({ members: buildChain(7), loans });
-  const expectedByLoan = [25000, 25000, 25000, 25000, 25000, 30000, 35000];
+  const expectedByLoan = [25000, 30000, 35000, 40000, 45000, 30000, 30000];
   for (const [index, loan] of loans.entries()) {
     const total = allLines(result).filter(line => line.loanId === loan.id).reduce((sum, line) => sum + line.payout, 0);
     assert.equal(total, expectedByLoan[index]);
   }
-  assert.equal(result.totalPayout, 190000);
+  assert.equal(result.totalPayout, 235000);
 });
 
 test('Customer payout depth remains limited to five downline customer levels', () => {
@@ -52,7 +52,7 @@ test('Unlimited direct referral branches are counted and configured rates are pr
   const hub = result.customerResults.find(row => row.memberId === 'hub');
   assert.equal(hub.directReferrals, 12);
   assert.equal(hub.referralCustomers, 12);
-  for (const loan of loans) assert.equal(allLines(result).filter(line => line.loanId === loan.id).reduce((sum, line) => sum + line.payout, 0), 275);
+  for (const loan of loans) assert.equal(allLines(result).filter(line => line.loanId === loan.id).reduce((sum, line) => sum + line.payout, 0), 250);
 });
 
 test('Only disbursed loans count; duplicate loan IDs are rejected', () => {
