@@ -14,14 +14,15 @@ const loansFor = (n, amount = 100000) => Array.from({ length: n }, (_, i) =>
   ({ id: 'l' + (i + 1), customerId: 'c' + (i + 1), status: 'disbursed', disbursedAmount: amount }));
 const allLines = result => [...result.customerResults, ...result.dsaResults, ...result.franchiseeResults].flatMap(row => row.lines);
 
-test('Each disbursed loan receives exactly 3% aggregate payout, regardless of referral depth', () => {
+test('Each disbursed loan uses configured rates without forced 3% scaling', () => {
   const loans = loansFor(7, 1000000);
   const result = calculatePayouts({ members: buildChain(7), loans });
-  for (const loan of loans) {
+  const expectedByLoan = [25000, 25000, 25000, 25000, 25000, 30000, 35000];
+  for (const [index, loan] of loans.entries()) {
     const total = allLines(result).filter(line => line.loanId === loan.id).reduce((sum, line) => sum + line.payout, 0);
-    assert.equal(total, 30000);
+    assert.equal(total, expectedByLoan[index]);
   }
-  assert.equal(result.totalPayout, 210000);
+  assert.equal(result.totalPayout, 190000);
 });
 
 test('Customer payout depth remains limited to five downline customer levels', () => {
@@ -40,7 +41,7 @@ test('Each customer restarts their own referral depth and includes only levels 1
   assert.equal(c3.lines.some(line => line.customerId === 'c7'), true);
 });
 
-test('Unlimited direct referral branches are counted and every branch loan gets 3%', () => {
+test('Unlimited direct referral branches are counted and configured rates are preserved', () => {
   const members = [company, member('fr', 'Franchisee', 'franchisee', 'co'), member('dsa', 'DSA', 'dsa', 'fr'), member('hub', 'Hub', 'customer', 'dsa')];
   const loans = [];
   for (let i = 1; i <= 12; i++) {
@@ -51,7 +52,7 @@ test('Unlimited direct referral branches are counted and every branch loan gets 
   const hub = result.customerResults.find(row => row.memberId === 'hub');
   assert.equal(hub.directReferrals, 12);
   assert.equal(hub.referralCustomers, 12);
-  for (const loan of loans) assert.equal(allLines(result).filter(line => line.loanId === loan.id).reduce((sum, line) => sum + line.payout, 0), 300);
+  for (const loan of loans) assert.equal(allLines(result).filter(line => line.loanId === loan.id).reduce((sum, line) => sum + line.payout, 0), 275);
 });
 
 test('Only disbursed loans count; duplicate loan IDs are rejected', () => {
