@@ -11,21 +11,21 @@ const members = [
 ];
 const loans = [{ id: 'loan-1', customerId: 'c1', status: 'disbursed', disbursedAmount: 600000 }];
 
-test('Company payout is exactly 3%: ₹6 lakh disbursement yields ₹18,000', () => {
+test('Company payout follows configured rates: ₹6 lakh disbursement yields ₹15,000', () => {
   const result = calculatePayouts({ members, loans });
   assert.equal(result.totalDisbursement, 600000);
-  assert.equal(result.totalPayout, 18000);
-  assert.equal(result.netAfterPayout, 582000);
-  assert.equal(result.totalPayout / result.totalDisbursement * 100, 3);
+  assert.equal(result.totalPayout, 15000);
+  assert.equal(result.netAfterPayout, 585000);
+  assert.equal(result.totalPayout / result.totalDisbursement * 100, 2.5);
 });
 
-test('Each individual loan receives exactly 3% total payout across all recipients', () => {
+test('Each individual loan preserves configured rates without a forced 3% total', () => {
   const multiLoans = [
     { id: 'loan-1', customerId: 'c1', status: 'disbursed', disbursedAmount: 100000 },
     { id: 'loan-2', customerId: 'c1', status: 'disbursed', disbursedAmount: 250000 },
   ];
   const result = calculatePayouts({ members, loans: multiLoans });
-  assert.equal(result.totalPayout, 10500);
+  assert.equal(result.totalPayout, 8750);
 });
 
 test('Customer edit updates name and referral code while keeping role and loan attached', () => {
