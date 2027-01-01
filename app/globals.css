@@ -400,3 +400,75 @@ body{
   .projection-panel .stat{min-width:0;padding:13px}
   .projection-panel .stat strong{font-size:17px}
 }
+
+/* Sidebar navigation: clean text-first buttons, no square markers */
+.sidebar .nav.nav-button{
+  position:relative;
+  display:flex;
+  align-items:center;
+  justify-content:flex-start;
+  gap:0;
+  min-height:46px;
+  width:100%;
+  padding:12px 15px 12px 18px;
+  margin:2px 0;
+  border:1px solid transparent;
+  border-radius:12px;
+  background:transparent;
+  color:#d5e3f1;
+  font-family:'DM Sans',sans-serif;
+  font-size:13px;
+  font-weight:650;
+  line-height:1.35;
+  letter-spacing:.005em;
+  text-align:left;
+  box-shadow:none;
+  transform:none;
+  -webkit-tap-highlight-color:transparent;
+}
+.sidebar .nav.nav-button:before{display:none!important;content:none!important}
+.sidebar .nav.nav-button:after{
+  content:"";
+  position:absolute;
+  left:0;
+  top:10px;
+  bottom:10px;
+  width:3px;
+  border-radius:0 5px 5px 0;
+  background:transparent;
+  transition:background .18s ease;
+}
+.sidebar .nav.nav-button:hover{
+  color:#fff;
+  background:rgba(255,255,255,.075);
+  border-color:rgba(180,210,235,.09);
+  transform:translateX(2px);
+}
+.sidebar .nav.nav-button.active{
+  color:#fff;
+  background:linear-gradient(105deg,rgba(37,153,166,.25),rgba(52,120,212,.19));
+  border-color:rgba(100,190,205,.2);
+  box-shadow:0 5px 16px rgba(4,18,36,.13),inset 0 1px 0 rgba(255,255,255,.055);
+}
+.sidebar .nav.nav-button.active:after{background:#42c4bb}
+.sidebar .nav.nav-button:focus-visible{
+  outline:2px solid #65d4d0;
+  outline-offset:3px;
+}
+@media(max-width:720px){
+  .sidebar{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:7px}
+  .sidebar .brand{flex:0 0 100%;width:100%;margin:0 4px 9px}
+  .sidebar .nav.nav-button{
+    flex:1 1 calc(50% - 7px);
+    min-width:145px;
+    min-height:42px;
+    justify-content:center;
+    padding:10px 12px;
+    margin:0;
+    border-radius:10px;
+    font-size:12px;
+    text-align:center;
+  }
+  .sidebar .nav.nav-button:after{display:none}
+  .sidebar .nav.nav-button.active{box-shadow:inset 0 0 0 1px rgba(90,200,195,.12)}
+}
