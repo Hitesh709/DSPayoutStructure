@@ -1,0 +1,16 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.hitesh.payoutstructure'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.hitesh.payoutstructure'
+        minSdk 23
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+    }
+}
