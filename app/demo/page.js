@@ -5,7 +5,76 @@ const money=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',ma
 const round=n=>Math.round(Number(n||0)*100)/100, C_RATE=.5, DSA={1:2,2:1.75,3:1.5,4:1.25,5:.75,6:.25}, FR={1:1,2:.75,3:.5,4:.25,5:.25,6:.25};
 function depth(m,all){let n=0,x=m,seen=new Set();while(x&&x.id!==ROOT.id&&!seen.has(x.id)){seen.add(x.id);n++;x=all.find(y=>y.id===x.parentId)}return n||1}
 function rate(map,n){return map[n]||0}
-function payout(loan,all,rules){const customer=all.find(m=>m.id===loan.customerId),a=Number(loan.amount||0),breakdown=[],dsaRates=rules?.dsa||[1.25,1,.75,.5,.25],frRates=rules?.franchisee||[1.25,1,.75,.5,.25],customerRate=Number(rules?.customer??.5);const addLevel=(level,recipient,dsaId,customerPct)=>{const d=all.find(m=>m.id===dsaId&&m.role==='dsa'),fr=d&&all.find(m=>m.id===d.parentId&&m.role==='franchisee'),dr=d?Number(dsaRates[level-1]||0):0,frR=fr?Number(frRates[level-1]||0):0,cp=round(a*customerPct/100),dp=round(a*dr/100),fp=round(a*frR/100);breakdown.push({level,recipient,dsa:d,franchisee:fr,customerRate:customerPct,customerPayout:cp,dsaRate:dr,dsaPayout:dp,franchiseRate:frR,franchisePayout:fp,total:round(cp+dp+fp)})};addLevel(1,null,loan.dsaId,0);let ref=customer?.referrerId,seen=new Set(customer?[customer.id]:[]);for(let level=2;level<=5&&ref;level++){if(seen.has(ref))break;seen.add(ref);const person=all.find(m=>m.id===ref&&m.role==='customer');if(!person)break;addLevel(level,person,person.parentId,customerRate);ref=person.referrerId}const rawTotal=round(breakdown.reduce((s,x)=>s+x.total,0)),target=round(a*3/100),factor=rawTotal>0?target/rawTotal:0;breakdown.forEach(b=>{b.customerPayout=round(b.customerPayout*factor);b.dsaPayout=round(b.dsaPayout*factor);b.franchisePayout=round(b.franchisePayout*factor);b.customerRate=a?round(b.customerPayout/a*100):0;b.dsaRate=a?round(b.dsaPayout/a*100):0;b.franchiseRate=a?round(b.franchisePayout/a*100):0;b.total=round(b.customerPayout+b.dsaPayout+b.franchisePayout)});const sum=k=>round(breakdown.reduce((s,x)=>s+x[k],0)),d=all.find(m=>m.id===loan.dsaId),fr=d&&all.find(m=>m.id===d.parentId&&m.role==='franchisee'),cp=sum('customerPayout'),dp=sum('dsaPayout'),fp=sum('franchisePayout'),diff=round(target-cp-dp-fp);if(breakdown.length&&diff!==0){const last=breakdown[breakdown.length-1];last.franchisePayout=round(last.franchisePayout+diff);last.franchiseRate=a?round(last.franchisePayout/a*100):0;last.total=round(last.customerPayout+last.dsaPayout+last.franchisePayout)}const finalCp=sum('customerPayout'),finalDp=sum('dsaPayout'),finalFp=sum('franchisePayout'),cr=round(breakdown.reduce((s,x)=>s+x.customerRate,0)),dr=round(breakdown.reduce((s,x)=>s+x.dsaRate,0)),frR=round(breakdown.reduce((s,x)=>s+x.franchiseRate,0)),total=round(finalCp+finalDp+finalFp);return {...loan,customer,dsa:d,franchisee:fr,level:1,breakdown,customerRate:cr,customerPayout:finalCp,dsaRate:dr,dsaPayout:finalDp,franchiseRate:frR,franchisePayout:finalFp,total,net:round(a-total)}}
+function payout(loan,all,rules){
+  const customer=all.find(m=>m.id===loan.customerId);
+  const amount=Number(loan.amount||0);
+  const breakdown=[];
+  const dsaRates=rules?.dsa||[2,1.75,1.5,1.25,.75];
+  const franchiseRates=rules?.franchisee||[1,.75,.5,.25,.25];
+  const customerRate=Number(rules?.customer??.5);
+  const dsa=all.find(m=>m.id===loan.dsaId&&m.role==='dsa');
+  const franchisee=dsa&&all.find(m=>m.id===dsa.parentId&&m.role==='franchisee');
+
+  // Customer generation under a DSA: direct customer = Level 1.
+  // Level 6 is the fifth customer referral generation and uses the sheet's 0.25% DSA/Franchisee rate.
+  let customerGeneration=0,node=customer;
+  const generationSeen=new Set();
+  while(node&&node.role==='customer'&&!generationSeen.has(node.id)){
+    generationSeen.add(node.id);
+    customerGeneration++;
+    node=node.referrerId?all.find(m=>m.id===node.referrerId&&m.role==='customer'):null;
+  }
+  const dsaRate=customerGeneration>=1&&customerGeneration<=5
+    ? Number(dsaRates[customerGeneration-1]??0)
+    : customerGeneration===6?0.25:0;
+  const franchiseRate=customerGeneration>=1&&customerGeneration<=5
+    ? Number(franchiseRates[customerGeneration-1]??0)
+    : customerGeneration===6?0.25:0;
+  const dsaPayout=round(amount*dsaRate/100);
+  const franchisePayout=round(amount*franchiseRate/100);
+
+  // DSA and Franchisee are paid once per loan, at the loan customer's generation rate.
+  breakdown.push({
+    level:customerGeneration,recipient:null,dsa,franchisee,
+    customerRate:0,customerPayout:0,
+    dsaRate,dsaPayout,franchiseRate,franchisePayout,
+    total:round(dsaPayout+franchisePayout)
+  });
+
+  // Every customer referrer receives 0.50%, but only for the nearest five uplines.
+  let ref=customer?.referrerId;
+  const seen=new Set(customer?[customer.id]:[]);
+  let referralLevel=1;
+  while(ref&&referralLevel<=5){
+    if(seen.has(ref))break;
+    seen.add(ref);
+    const person=all.find(m=>m.id===ref&&m.role==='customer');
+    if(!person)break;
+    const payoutAmount=round(amount*customerRate/100);
+    breakdown.push({
+      level:referralLevel,recipient:person,dsa:null,franchisee:null,
+      customerRate,customerPayout:payoutAmount,
+      dsaRate:0,dsaPayout:0,franchiseRate:0,franchisePayout:0,
+      total:payoutAmount
+    });
+    ref=person.referrerId;
+    referralLevel++;
+  }
+
+  const sum=key=>round(breakdown.reduce((total,line)=>total+Number(line[key]||0),0));
+  const customerPayout=sum('customerPayout');
+  const finalDsaPayout=sum('dsaPayout');
+  const finalFranchisePayout=sum('franchisePayout');
+  const total=round(customerPayout+finalDsaPayout+finalFranchisePayout);
+  return {
+    ...loan,customer,dsa,franchisee,level:customerGeneration,breakdown,
+    customerRate:round(breakdown.reduce((total,line)=>total+line.customerRate,0)),
+    customerPayout,
+    dsaRate, dsaPayout:finalDsaPayout,
+    franchiseRate, franchisePayout:finalFranchisePayout,
+    total,net:round(amount-total)
+  };
+}
 export default function CompanyDashboard(){
 const [members,setMembers]=useState([ROOT]),[loans,setLoans]=useState([]),[payoutRules,setPayoutRules]=useState({dsa:[2,1.75,1.5,1.25,.75],franchisee:[1,.75,.5,.25,.25],customer:.5}),[tab,setTab]=useState('company'),[ready,setReady]=useState(false),[mName,setMName]=useState(''),[mCode,setMCode]=useState(''),[mRole,setMRole]=useState('franchisee'),[mParent,setMParent]=useState(ROOT.id),[editingMember,setEditingMember]=useState(null),[cName,setCName]=useState(''),[cCode,setCCode]=useState(''),[cDsa,setCDsa]=useState(''),[cReferrer,setCReferrer]=useState(''),[amount,setAmount]=useState(''),[editing,setEditing]=useState(null),[search,setSearch]=useState(''),[customerFocus,setCustomerFocus]=useState(''),[expandedCustomers,setExpandedCustomers]=useState([]),[customerMetric,setCustomerMetric]=useState('all'),[calcAmount,setCalcAmount]=useState('500000'),[calcDsa,setCalcDsa]=useState(''),[calcCustomer,setCalcCustomer]=useState(''),[selectedIds,setSelectedIds]=useState([]),[focusMember,setFocusMember]=useState(''),[companyMetric,setCompanyMetric]=useState('all'),[scopeMetric,setScopeMetric]=useState('all'),[notice,setNotice]=useState(''),[projFr,setProjFr]=useState('2'),[projDsa,setProjDsa]=useState('5'),[projCust,setProjCust]=useState('4'),[projRef1,setProjRef1]=useState('5'),[projRef2,setProjRef2]=useState('0'),[projRef3,setProjRef3]=useState('0'),[projRef4,setProjRef4]=useState('0'),[projLoan,setProjLoan]=useState('100000');
 useEffect(()=>{try{let x=JSON.parse(localStorage.getItem(KEY)||'null');if(x){setMembers(x.members?.length?x.members:[ROOT]);setLoans(x.loans||[]);if(x.payoutRules)setPayoutRules({dsa:x.payoutRules.dsa||[1.25,1,.75,.5,.25],franchisee:x.payoutRules.franchisee||[1.25,1,.75,.5,.25],customer:Number(x.payoutRules.customer??.5)})}}catch{}setReady(true)},[]);
