@@ -248,3 +248,46 @@ footer{color:#8290a2}
  .rules-grid.direct-rates{padding:13px}
  .save-rules-row{align-items:flex-start}
 }
+
+/* High-contrast action buttons: keep labels readable in every table/card */
+button.btn.danger,
+button.btn.small.danger{
+  background:#c9364b !important;
+  background-image:none !important;
+  color:#ffffff !important;
+  border:1px solid #b9273d !important;
+  opacity:1 !important;
+  filter:none;
+  font-weight:700 !important;
+  text-shadow:none !important;
+  -webkit-text-fill-color:#ffffff !important;
+}
+button.btn.danger:hover,
+button.btn.small.danger:hover{
+  background:#ad263a !important;
+  color:#ffffff !important;
+  border-color:#982034 !important;
+  opacity:1 !important;
+  filter:none;
+}
+button.btn.danger:disabled,
+button.btn.small.danger:disabled{
+  background:#e6a4ad !important;
+  color:#ffffff !important;
+  border-color:#df929d !important;
+  opacity:.85 !important;
+  cursor:not-allowed;
+}
+button.btn.secondary{
+  background:#eaf1f7 !important;
+  color:#244967 !important;
+  border:1px solid #d4e0eb !important;
+  font-weight:700 !important;
+  opacity:1 !important;
+  -webkit-text-fill-color:#244967 !important;
+}
+button.btn.secondary:hover{
+  background:#dce8f2 !important;
+  color:#173b58 !important;
+}
+.actions .btn{min-width:58px;justify-content:center;line-height:1.35}
