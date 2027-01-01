@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useMemo,useState} from 'react';
 const KEY='ds-payout-structure-v2', ROOT={id:'company-root',name:'Company',role:'company',parentId:null,referralCode:'COMPANY'};
-const money=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:2}).format(Number(n||0));
+const money=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(Number(n||0));
 const round=n=>Math.round(Number(n||0)*100)/100, C_RATE=.5, DSA={1:2,2:1.75,3:1.5,4:1.25,5:.75,6:.25}, FR={1:1,2:.75,3:.5,4:.25,5:.25,6:.25};
 function depth(m,all){let n=0,x=m,seen=new Set();while(x&&x.id!==ROOT.id&&!seen.has(x.id)){seen.add(x.id);n++;x=all.find(y=>y.id===x.parentId)}return n||1}
 function rate(map,n){return map[n]||0}
