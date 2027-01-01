@@ -53,3 +53,7 @@ footer { color: #7b8b9b; font-size: 11px; padding: 6px 2px 20px; line-height: 1.
 .calc-result span { color: #5d7185; font-size: 12px; }
 .calc-result strong { color: #126da5; font-size: 22px; }
 @media (max-width: 850px) { .calculator { grid-template-columns: 1fr; } }
+
+.inline-add { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.inline-add input { width:160px; }
+@media (max-width:720px) { .inline-add { width:100%; flex-direction:column; align-items:stretch; } .inline-add input { width:100%; } }
