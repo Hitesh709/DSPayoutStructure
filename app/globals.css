@@ -61,3 +61,12 @@ footer { color: #7b8b9b; font-size: 11px; padding: 6px 2px 20px; line-height: 1.
 .level-breakdown { display:flex; flex-direction:column; gap:4px; padding:8px 0; border-bottom:1px solid #e5edf4; min-width:190px; font-size:11px; color:#536b80; }
 .level-breakdown strong { color:#173e5e; }
 details summary { cursor:pointer; color:#176b9e; font-weight:600; }
+
+.customer-tree { display:flex; flex-direction:column; gap:8px; padding:4px 0 8px; overflow-x:auto; }
+.customer-tree-branch { display:flex; flex-direction:column; gap:8px; min-width:max-content; }
+.customer-tree-card { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:10px 12px; border:1px solid #cde8d8; border-left:5px solid #299b68; border-radius:9px; background:#effaf3; min-width:580px; }
+.customer-tree-main { display:flex; align-items:center; gap:12px; min-width:0; }
+.customer-tree-main strong { color:#173f32; font-size:14px; }
+.customer-tree-main span,.customer-tree-main small { color:#607a6d; font-size:11px; }
+.customer-tree-actions { display:flex; align-items:center; gap:7px; }
+@media (max-width:720px) { .customer-tree-card { min-width:520px; align-items:flex-start; flex-direction:column; } .customer-tree-main { flex-wrap:wrap; } }
