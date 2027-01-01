@@ -72,3 +72,5 @@ details summary { cursor:pointer; color:#176b9e; font-weight:600; }
 @media (max-width:720px) { .customer-tree-card { min-width:520px; align-items:flex-start; flex-direction:column; } .customer-tree-main { flex-wrap:wrap; } }
 
 .rules-grid{display:grid;grid-template-columns:repeat(5,minmax(130px,1fr));gap:10px;margin:12px 0}.rules-grid label{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:600}.rules-grid input{width:100%;min-width:0}@media(max-width:900px){.rules-grid{grid-template-columns:repeat(2,minmax(130px,1fr))}}@media(max-width:520px){.rules-grid{grid-template-columns:1fr}}
+
+.selectable-stat{appearance:none;text-align:left;width:100%;cursor:pointer;transition:border-color .15s ease,box-shadow .15s ease,transform .15s ease}.selectable-stat:hover{border-color:#2b83b8;box-shadow:0 3px 12px rgba(20,70,110,.12);transform:translateY(-1px)}.selectable-stat.selected{border:2px solid #147eaa;box-shadow:0 0 0 3px rgba(20,126,170,.12);background:#f0f9fd}.selectable-stat:focus-visible{outline:3px solid #72bde2;outline-offset:2px}
