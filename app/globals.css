@@ -70,3 +70,5 @@ details summary { cursor:pointer; color:#176b9e; font-weight:600; }
 .customer-tree-main span,.customer-tree-main small { color:#607a6d; font-size:11px; }
 .customer-tree-actions { display:flex; align-items:center; gap:7px; }
 @media (max-width:720px) { .customer-tree-card { min-width:520px; align-items:flex-start; flex-direction:column; } .customer-tree-main { flex-wrap:wrap; } }
+
+.rules-grid{display:grid;grid-template-columns:repeat(5,minmax(130px,1fr));gap:10px;margin:12px 0}.rules-grid label{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:600}.rules-grid input{width:100%;min-width:0}@media(max-width:900px){.rules-grid{grid-template-columns:repeat(2,minmax(130px,1fr))}}@media(max-width:520px){.rules-grid{grid-template-columns:1fr}}
